@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/transaction_model.dart';
 import '../../services/firestore_service.dart';
 import 'add_transaction_screen.dart';
+import 'transaction_detail_screen.dart';
 
 // TransactionListScreen displays all Given & Taken loans in real time from Firestore
 class TransactionListScreen extends StatefulWidget {
@@ -117,11 +118,13 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Icons.receipt_long_outlined, size: 64, color: Colors.grey),
+                        Icon(Icons.receipt_long_outlined,
+                            size: 64, color: Colors.grey),
                         SizedBox(height: 12),
                         Text(
                           "No loans found",
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                         SizedBox(height: 4),
                         Text(
@@ -146,134 +149,150 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                         ? (loan.paidAmount / totalAmount).clamp(0.0, 1.0)
                         : 0.0;
 
-                    return Card(
-                      margin: EdgeInsets.only(bottom: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Top Row: Contact Name + Principal Amount
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  children: [
-                                    CircleAvatar(
-                                      backgroundColor: isGiven
-                                          ? Colors.green[100]
-                                          : Colors.amber[100],
-                                      child: Icon(
-                                        isGiven
-                                            ? Icons.arrow_upward
-                                            : Icons.arrow_downward,
-                                        color: isGiven
-                                            ? Colors.green[800]
-                                            : Colors.amber[900],
-                                      ),
-                                    ),
-                                    SizedBox(width: 10),
-                                    Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          loan.contactName,
-                                          style: TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        Text(
-                                          "${isGiven ? 'Given' : 'Taken'} • ${loan.interestRate}% ${loan.rateType}",
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: Colors.grey[600],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      "₹${loan.amount.toStringAsFixed(0)}",
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                        color: isGiven
-                                            ? Colors.green[700]
-                                            : Colors.amber[900],
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: loan.status == 'settled'
-                                            ? Colors.green[50]
-                                            : Colors.blue[50],
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        loan.status.toUpperCase(),
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                          color: loan.status == 'settled'
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                TransactionDetailScreen(loan: loan),
+                          ),
+                        );
+                      },
+                      child: Card(
+                        margin: EdgeInsets.only(bottom: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Top Row: Contact Name + Principal Amount
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Row(
+                                    children: [
+                                      CircleAvatar(
+                                        backgroundColor: isGiven
+                                            ? Colors.green[100]
+                                            : Colors.amber[100],
+                                        child: Icon(
+                                          isGiven
+                                              ? Icons.arrow_upward
+                                              : Icons.arrow_downward,
+                                          color: isGiven
                                               ? Colors.green[800]
-                                              : Colors.blue[800],
+                                              : Colors.amber[900],
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-
-                            SizedBox(height: 10),
-
-                            // Middle Info Row: Interest Till Today & Due Date
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  "Interest Till Today: ₹${interestToday.toStringAsFixed(2)}",
-                                  style: TextStyle(fontSize: 12),
-                                ),
-                                Text(
-                                  "Due: ${loan.dueDate.isEmpty ? 'None' : loan.dueDate}",
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.grey[700],
+                                      SizedBox(width: 10),
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            loan.contactName,
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          Text(
+                                            "${isGiven ? 'Given' : 'Taken'} • ${loan.interestRate}% ${loan.rateType}",
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.grey[600],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ),
-                                ),
-                              ],
-                            ),
-
-                            SizedBox(height: 8),
-
-                            // Progress Bar
-                            LinearProgressIndicator(
-                              value: progress,
-                              backgroundColor: Colors.grey[200],
-                              color: loan.status == 'settled'
-                                  ? Colors.green
-                                  : Colors.blue[700],
-                            ),
-                            SizedBox(height: 4),
-                            Text(
-                              "Paid: ₹${loan.paidAmount.toStringAsFixed(0)} / ₹${totalAmount.toStringAsFixed(0)}",
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Colors.grey[600],
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        "₹${loan.amount.toStringAsFixed(0)}",
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                          color: isGiven
+                                              ? Colors.green[700]
+                                              : Colors.amber[900],
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: loan.status == 'settled'
+                                              ? Colors.green[50]
+                                              : Colors.blue[50],
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: Text(
+                                          loan.status.toUpperCase(),
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                            color: loan.status == 'settled'
+                                                ? Colors.green[800]
+                                                : Colors.blue[800],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
-                            ),
-                          ],
+
+                              SizedBox(height: 10),
+
+                              // Middle Info Row: Interest Till Today & Due Date
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    "Interest Till Today: ₹${interestToday.toStringAsFixed(2)}",
+                                    style: TextStyle(fontSize: 12),
+                                  ),
+                                  Text(
+                                    "Due: ${loan.dueDate.isEmpty ? 'None' : loan.dueDate}",
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey[700],
+                                    ),
+                                  ),
+                                ],
+                              ),
+
+                              SizedBox(height: 8),
+
+                              // Progress Bar
+                              LinearProgressIndicator(
+                                value: progress,
+                                backgroundColor: Colors.grey[200],
+                                color: loan.status == 'settled'
+                                    ? Colors.green
+                                    : Colors.blue[700],
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                "Paid: ₹${loan.paidAmount.toStringAsFixed(0)} / ₹${totalAmount.toStringAsFixed(0)}",
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey[600],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );
