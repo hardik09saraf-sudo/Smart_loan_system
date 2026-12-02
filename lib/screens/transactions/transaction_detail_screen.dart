@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/transaction_model.dart';
 import '../../models/payment_model.dart';
 import '../../services/firestore_service.dart';
+import '../payments/payment_screen.dart';
 
 // TransactionDetailScreen shows the complete interest breakdown, remaining balance,
 // payment history, and delete option for a single loan
@@ -277,10 +278,13 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                         height: 48,
                         child: ElevatedButton.icon(
                           onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                    "Record Payment screen coming tomorrow on Day 10!"),
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => PaymentScreen(
+                                  loan: loan,
+                                  totalPayable: totalPayable,
+                                ),
                               ),
                             );
                           },
