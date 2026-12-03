@@ -1,21 +1,439 @@
 import 'package:flutter/material.dart';
+import '../../models/contact_model.dart';
+import '../../models/transaction_model.dart';
+import '../../services/firestore_service.dart';
 
-// Starter screen for Dashboard (Full summary cards & charts will be built in Week 3)
-class DashboardScreen extends StatelessWidget {
+// DashboardScreen displays live financial KPIs (Interest Earned, Interest Paid,
+// Outstanding Receivables, Outstanding Payables) with Month, Year, and Contact filters
+class DashboardScreen extends StatefulWidget {
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  final FirestoreService _firestoreService = FirestoreService();
+
+  // Filter states
+  String selectedMonth = 'ALL';
+  String selectedYear = DateTime.now().year.toString();
+  String selectedContactId = 'ALL';
+
+  final List<Map<String, String>> months = [
+    {'value': 'ALL', 'label': 'All Months'},
+    {'value': '01', 'label': 'January'},
+    {'value': '02', 'label': 'February'},
+    {'value': '03', 'label': 'March'},
+    {'value': '04', 'label': 'April'},
+    {'value': '05', 'label': 'May'},
+    {'value': '06', 'label': 'June'},
+    {'value': '07', 'label': 'July'},
+    {'value': '08', 'label': 'August'},
+    {'value': '09', 'label': 'September'},
+    {'value': '10', 'label': 'October'},
+    {'value': '11', 'label': 'November'},
+    {'value': '12', 'label': 'December'},
+  ];
+
+  // Computes Simple Interest accrued from loan.startDate up to today
+  double computeInterestTillToday(TransactionModel loan) {
+    DateTime? start = DateTime.tryParse(loan.startDate);
+    if (start == null || loan.amount <= 0 || loan.interestRate <= 0) {
+      return 0.0;
+    }
+    int days = DateTime.now().difference(start).inDays;
+    if (days <= 0) return 0.0;
+
+    if (loan.rateType == 'monthly') {
+      return (loan.amount * loan.interestRate * (days / 30.0)) / 100.0;
+    } else {
+      return (loan.amount * loan.interestRate * (days / 365.0)) / 100.0;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    int currentYear = DateTime.now().year;
+    List<String> years = [
+      'ALL',
+      (currentYear - 1).toString(),
+      currentYear.toString(),
+      (currentYear + 1).toString(),
+    ];
+
     return Scaffold(
       appBar: AppBar(
         title: Text("Dashboard"),
         backgroundColor: Colors.blue[700],
         foregroundColor: Colors.white,
+        actions: [
+          if (selectedMonth != 'ALL' ||
+              selectedYear != 'ALL' ||
+              selectedContactId != 'ALL')
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  selectedMonth = 'ALL';
+                  selectedYear = 'ALL';
+                  selectedContactId = 'ALL';
+                });
+              },
+              child: Text(
+                "Reset",
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+            ),
+        ],
       ),
-      body: Center(
-        child: Text(
-          "Dashboard & Analytics (Coming in Week 3)",
-          style: TextStyle(fontSize: 16, color: Colors.grey[700]),
+      body: StreamBuilder<List<TransactionModel>>(
+        stream: _firestoreService.getTransactionsStream(),
+        builder: (context, txSnapshot) {
+          if (txSnapshot.connectionState == ConnectionState.waiting) {
+            return Center(child: CircularProgressIndicator());
+          }
+
+          if (txSnapshot.hasError) {
+            return Center(child: Text("Error: ${txSnapshot.error}"));
+          }
+
+          List<TransactionModel> allLoans = txSnapshot.data ?? [];
+
+          // Apply Month, Year, and Contact filters
+          List<TransactionModel> filteredLoans = allLoans.where((loan) {
+            List<String> parts = loan.startDate.split('-');
+            String loanYear = parts.isNotEmpty ? parts[0] : '';
+            String loanMonth = parts.length > 1 ? parts[1] : '';
+
+            bool matchesYear =
+                selectedYear == 'ALL' || loanYear == selectedYear;
+            bool matchesMonth =
+                selectedMonth == 'ALL' || loanMonth == selectedMonth;
+            bool matchesContact = selectedContactId == 'ALL' ||
+                loan.contactId == selectedContactId;
+
+            return matchesYear && matchesMonth && matchesContact;
+          }).toList();
+
+          // Aggregate the 4 core financial metrics
+          double totalInterestEarned = 0.0;
+          double totalInterestPaid = 0.0;
+          double outstandingReceivables = 0.0;
+          double outstandingPayables = 0.0;
+
+          int activeGivenCount = 0;
+          int activeTakenCount = 0;
+
+          for (var loan in filteredLoans) {
+            double interest = computeInterestTillToday(loan);
+            double totalAmount = loan.amount + interest;
+            double remaining =
+                (totalAmount - loan.paidAmount).clamp(0.0, double.infinity);
+
+            if (loan.type == 'given') {
+              totalInterestEarned += interest;
+              if (loan.status != 'settled') {
+                outstandingReceivables += remaining;
+                activeGivenCount++;
+              }
+            } else {
+              totalInterestPaid += interest;
+              if (loan.status != 'settled') {
+                outstandingPayables += remaining;
+                activeTakenCount++;
+              }
+            }
+          }
+
+          double netInterestPosition = totalInterestEarned - totalInterestPaid;
+
+          return SingleChildScrollView(
+            padding: EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 1. Filters Section (Month, Year & Contact)
+                Text(
+                  "Filter Analytics",
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                ),
+                SizedBox(height: 8),
+                Row(
+                  children: [
+                    // Month Dropdown
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: selectedMonth,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: "Month",
+                          contentPadding: EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 10),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        items: months.map((m) {
+                          return DropdownMenuItem<String>(
+                            value: m['value'],
+                            child: Text(
+                              m['label']!,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13),
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (val) {
+                          setState(() => selectedMonth = val!);
+                        },
+                      ),
+                    ),
+                    SizedBox(width: 8),
+                    // Year Dropdown
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: selectedYear,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: "Year",
+                          contentPadding: EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 10),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        items: years.map((y) {
+                          return DropdownMenuItem<String>(
+                            value: y,
+                            child: Text(
+                              y == 'ALL' ? 'All Years' : y,
+                              style: TextStyle(fontSize: 13),
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (val) {
+                          setState(() => selectedYear = val!);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 10),
+
+                // Contact Filter Dropdown (Live from Firestore)
+                StreamBuilder<List<ContactModel>>(
+                  stream: _firestoreService.getContactsStream(),
+                  builder: (context, contactSnap) {
+                    List<ContactModel> contacts = contactSnap.data ?? [];
+                    bool exists = selectedContactId == 'ALL' ||
+                        contacts.any((c) => c.id == selectedContactId);
+                    String safeValue = exists ? selectedContactId : 'ALL';
+
+                    return DropdownButtonFormField<String>(
+                      initialValue: safeValue,
+                      decoration: InputDecoration(
+                        labelText: "Filter by Borrower / Lender",
+                        prefixIcon: Icon(Icons.person_outline, size: 20),
+                        contentPadding:
+                            EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      items: [
+                        DropdownMenuItem<String>(
+                          value: 'ALL',
+                          child: Text("All Contacts"),
+                        ),
+                        ...contacts.map((c) {
+                          return DropdownMenuItem<String>(
+                            value: c.id,
+                            child: Text("${c.name} (${c.type.toUpperCase()})"),
+                          );
+                        }),
+                      ],
+                      onChanged: (val) {
+                        setState(() => selectedContactId = val!);
+                      },
+                    );
+                  },
+                ),
+
+                SizedBox(height: 18),
+
+                // 2. Net Interest Position Banner Card
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Colors.blue[800]!, Colors.blue[600]!],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "Net Interest Position (Earned − Paid)",
+                        style: TextStyle(color: Colors.blue[100], fontSize: 12),
+                      ),
+                      SizedBox(height: 6),
+                      Text(
+                        "${netInterestPosition >= 0 ? '+' : ''}₹${netInterestPosition.toStringAsFixed(2)}",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 26,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 6),
+                      Text(
+                        "Showing ${filteredLoans.length} loan(s) • $activeGivenCount active lent, $activeTakenCount active borrowed",
+                        style: TextStyle(color: Colors.blue[100], fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+
+                SizedBox(height: 16),
+
+                // 3. 2x2 Financial Summary Cards Grid
+                Row(
+                  children: [
+                    Expanded(
+                      child: _summaryCard(
+                        title: "Interest Earned",
+                        amount: "₹${totalInterestEarned.toStringAsFixed(2)}",
+                        subtitle: "From Given Loans",
+                        icon: Icons.trending_up,
+                        color: Colors.green[700]!,
+                        bgColor: Colors.green[50]!,
+                      ),
+                    ),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: _summaryCard(
+                        title: "Interest Paid",
+                        amount: "₹${totalInterestPaid.toStringAsFixed(2)}",
+                        subtitle: "On Taken Loans",
+                        icon: Icons.trending_down,
+                        color: Colors.red[700]!,
+                        bgColor: Colors.red[50]!,
+                      ),
+                    ),
+                  ],
+                ),
+
+                SizedBox(height: 12),
+
+                Row(
+                  children: [
+                    Expanded(
+                      child: _summaryCard(
+                        title: "Receivables",
+                        amount: "₹${outstandingReceivables.toStringAsFixed(0)}",
+                        subtitle: "To Collect ($activeGivenCount)",
+                        icon: Icons.account_balance_wallet_outlined,
+                        color: Colors.blue[700]!,
+                        bgColor: Colors.blue[50]!,
+                      ),
+                    ),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: _summaryCard(
+                        title: "Payables",
+                        amount: "₹${outstandingPayables.toStringAsFixed(0)}",
+                        subtitle: "To Repay ($activeTakenCount)",
+                        icon: Icons.payments_outlined,
+                        color: Colors.amber[900]!,
+                        bgColor: Colors.amber[50]!,
+                      ),
+                    ),
+                  ],
+                ),
+
+                SizedBox(height: 18),
+
+                // 4. Placeholder Box for Tomorrow's Day 12 Visual Charts
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[100],
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.pie_chart_outline,
+                          color: Colors.blue[700], size: 28),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          "Visual Charts (Given vs. Taken Donut Chart & Monthly Interest Bar Chart) will be added tomorrow on Day 12!",
+                          style:
+                              TextStyle(fontSize: 12, color: Colors.grey[700]),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _summaryCard({
+    required String title,
+    required String amount,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    required Color bgColor,
+  }) {
+    return Card(
+      elevation: 1.5,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: Padding(
+        padding: EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: color, size: 20),
+            ),
+            SizedBox(height: 12),
+            Text(
+              amount,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
+            ),
+            SizedBox(height: 4),
+            Text(
+              title,
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+            ),
+            Text(
+              subtitle,
+              style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+            ),
+          ],
         ),
       ),
     );
   }
 }
+
+
