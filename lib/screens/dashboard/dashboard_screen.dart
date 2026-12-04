@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:fl_chart/fl_chart.dart';
 import '../../models/contact_model.dart';
 import '../../models/transaction_model.dart';
 import '../../services/firestore_service.dart';
 
-// DashboardScreen displays live financial KPIs (Interest Earned, Interest Paid,
-// Outstanding Receivables, Outstanding Payables) with Month, Year, and Contact filters
+// DashboardScreen displays live financial KPIs, Month/Year/Contact filters,
+// Given vs. Taken Donut Chart, and Monthly Interest Flow Bar Chart
 class DashboardScreen extends StatefulWidget {
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -79,7 +80,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               },
               child: Text(
                 "Reset",
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                style:
+                    TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
               ),
             ),
         ],
@@ -113,14 +115,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
             return matchesYear && matchesMonth && matchesContact;
           }).toList();
 
-          // Aggregate the 4 core financial metrics
+          // Aggregate KPIs + Chart Values
           double totalInterestEarned = 0.0;
           double totalInterestPaid = 0.0;
           double outstandingReceivables = 0.0;
           double outstandingPayables = 0.0;
+          double totalGivenPrincipal = 0.0;
+          double totalTakenPrincipal = 0.0;
 
           int activeGivenCount = 0;
           int activeTakenCount = 0;
+
+          // Monthly buckets for BarChart (last 6 months)
+          DateTime now = DateTime.now();
+          List<DateTime> recentMonths = List.generate(6, (i) {
+            return DateTime(now.year, now.month - (5 - i), 1);
+          });
+          Map<String, double> monthlyEarned = {};
+          Map<String, double> monthlyPaid = {};
+          for (var m in recentMonths) {
+            String key =
+                "${m.year}-${m.month.toString().padLeft(2, '0')}";
+            monthlyEarned[key] = 0.0;
+            monthlyPaid[key] = 0.0;
+          }
 
           for (var loan in filteredLoans) {
             double interest = computeInterestTillToday(loan);
@@ -128,14 +146,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
             double remaining =
                 (totalAmount - loan.paidAmount).clamp(0.0, double.infinity);
 
+            String ymKey = loan.startDate.length >= 7
+                ? loan.startDate.substring(0, 7)
+                : '';
+
             if (loan.type == 'given') {
               totalInterestEarned += interest;
+              totalGivenPrincipal += loan.amount;
+              if (monthlyEarned.containsKey(ymKey)) {
+                monthlyEarned[ymKey] = monthlyEarned[ymKey]! + interest;
+              }
               if (loan.status != 'settled') {
                 outstandingReceivables += remaining;
                 activeGivenCount++;
               }
             } else {
               totalInterestPaid += interest;
+              totalTakenPrincipal += loan.amount;
+              if (monthlyPaid.containsKey(ymKey)) {
+                monthlyPaid[ymKey] = monthlyPaid[ymKey]! + interest;
+              }
               if (loan.status != 'settled') {
                 outstandingPayables += remaining;
                 activeTakenCount++;
@@ -144,6 +174,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           }
 
           double netInterestPosition = totalInterestEarned - totalInterestPaid;
+          double totalPrincipal = totalGivenPrincipal + totalTakenPrincipal;
 
           return SingleChildScrollView(
             padding: EdgeInsets.all(16),
@@ -158,7 +189,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 SizedBox(height: 8),
                 Row(
                   children: [
-                    // Month Dropdown
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         initialValue: selectedMonth,
@@ -187,7 +217,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ),
                     SizedBox(width: 8),
-                    // Year Dropdown
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         initialValue: selectedYear,
@@ -355,28 +384,231 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                 SizedBox(height: 18),
 
-                // 4. Placeholder Box for Tomorrow's Day 12 Visual Charts
-                Container(
-                  width: double.infinity,
-                  padding: EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.grey[100],
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.pie_chart_outline,
-                          color: Colors.blue[700], size: 28),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          "Visual Charts (Given vs. Taken Donut Chart & Monthly Interest Bar Chart) will be added tomorrow on Day 12!",
-                          style:
-                              TextStyle(fontSize: 12, color: Colors.grey[700]),
+                // 4. CHART 1: Given vs. Taken Principal Donut Chart (fl_chart)
+                Card(
+                  elevation: 1.5,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Given vs. Taken Principal",
+                          style: TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.bold),
                         ),
-                      ),
-                    ],
+                        Text(
+                          "Portfolio lending vs. borrowing distribution",
+                          style:
+                              TextStyle(fontSize: 12, color: Colors.grey[600]),
+                        ),
+                        SizedBox(height: 16),
+                        totalPrincipal == 0
+                            ? Center(
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 24),
+                                  child: Text(
+                                    "Add a loan to view portfolio ratio",
+                                    style: TextStyle(color: Colors.grey[600]),
+                                  ),
+                                ),
+                              )
+                            : Row(
+                                children: [
+                                  SizedBox(
+                                    height: 150,
+                                    width: 150,
+                                    child: PieChart(
+                                      PieChartData(
+                                        centerSpaceRadius: 36,
+                                        sectionsSpace: 3,
+                                        sections: [
+                                          PieChartSectionData(
+                                            value: totalGivenPrincipal,
+                                            color: Colors.green[600],
+                                            radius: 38,
+                                            title:
+                                                "${((totalGivenPrincipal / totalPrincipal) * 100).toStringAsFixed(0)}%",
+                                            titleStyle: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          PieChartSectionData(
+                                            value: totalTakenPrincipal,
+                                            color: Colors.amber[700],
+                                            radius: 38,
+                                            title:
+                                                "${((totalTakenPrincipal / totalPrincipal) * 100).toStringAsFixed(0)}%",
+                                            titleStyle: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        _legendTile(
+                                          color: Colors.green[600]!,
+                                          label: "Given (Lent)",
+                                          amount:
+                                              "₹${totalGivenPrincipal.toStringAsFixed(0)}",
+                                        ),
+                                        SizedBox(height: 12),
+                                        _legendTile(
+                                          color: Colors.amber[700]!,
+                                          label: "Taken (Borrowed)",
+                                          amount:
+                                              "₹${totalTakenPrincipal.toStringAsFixed(0)}",
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                SizedBox(height: 16),
+
+                // 5. CHART 2: Monthly Interest Flow Bar Chart (fl_chart)
+                Card(
+                  elevation: 1.5,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              "Monthly Interest Flow",
+                              style: TextStyle(
+                                  fontSize: 15, fontWeight: FontWeight.bold),
+                            ),
+                            Row(
+                              children: [
+                                _miniDot(Colors.green[600]!, "Earned"),
+                                SizedBox(width: 8),
+                                _miniDot(Colors.red[500]!, "Paid"),
+                              ],
+                            ),
+                          ],
+                        ),
+                        Text(
+                          "Last 6 months interest comparison",
+                          style:
+                              TextStyle(fontSize: 12, color: Colors.grey[600]),
+                        ),
+                        SizedBox(height: 18),
+                        SizedBox(
+                          height: 180,
+                          child: BarChart(
+                            BarChartData(
+                              borderData: FlBorderData(show: false),
+                              gridData: FlGridData(
+                                  show: true, drawVerticalLine: false),
+                              titlesData: FlTitlesData(
+                                topTitles: AxisTitles(
+                                    sideTitles: SideTitles(showTitles: false)),
+                                rightTitles: AxisTitles(
+                                    sideTitles: SideTitles(showTitles: false)),
+                                leftTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    reservedSize: 40,
+                                    getTitlesWidget: (val, meta) => Text(
+                                      "₹${val.toInt()}",
+                                      style: TextStyle(fontSize: 10),
+                                    ),
+                                  ),
+                                ),
+                                bottomTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    getTitlesWidget: (val, meta) {
+                                      int idx = val.toInt();
+                                      if (idx < 0 ||
+                                          idx >= recentMonths.length) {
+                                        return SizedBox();
+                                      }
+                                      const shortNames = [
+                                        'Jan',
+                                        'Feb',
+                                        'Mar',
+                                        'Apr',
+                                        'May',
+                                        'Jun',
+                                        'Jul',
+                                        'Aug',
+                                        'Sep',
+                                        'Oct',
+                                        'Nov',
+                                        'Dec'
+                                      ];
+                                      DateTime dt = recentMonths[idx];
+                                      return Padding(
+                                        padding: EdgeInsets.only(top: 6),
+                                        child: Text(
+                                          shortNames[dt.month - 1],
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                              barGroups:
+                                  List.generate(recentMonths.length, (i) {
+                                DateTime dt = recentMonths[i];
+                                String key =
+                                    "${dt.year}-${dt.month.toString().padLeft(2, '0')}";
+                                double earned = monthlyEarned[key] ?? 0.0;
+                                double paid = monthlyPaid[key] ?? 0.0;
+
+                                return BarChartGroupData(
+                                  x: i,
+                                  barsSpace: 4,
+                                  barRods: [
+                                    BarChartRodData(
+                                      toY: earned,
+                                      color: Colors.green[600],
+                                      width: 10,
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    BarChartRodData(
+                                      toY: paid,
+                                      color: Colors.red[500],
+                                      width: 10,
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                  ],
+                                );
+                              }),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -384,6 +616,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
           );
         },
       ),
+    );
+  }
+
+  Widget _legendTile({
+    required Color color,
+    required String label,
+    required String amount,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        SizedBox(width: 8),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label,
+                style: TextStyle(fontSize: 12, color: Colors.grey[700])),
+            Text(amount,
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _miniDot(Color color, String text) {
+    return Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        SizedBox(width: 4),
+        Text(text, style: TextStyle(fontSize: 11, color: Colors.grey[700])),
+      ],
     );
   }
 
@@ -435,5 +707,3 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 }
-
-
