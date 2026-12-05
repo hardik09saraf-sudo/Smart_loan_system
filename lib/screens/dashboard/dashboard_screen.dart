@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
+
 import '../../models/contact_model.dart';
 import '../../models/transaction_model.dart';
 import '../../services/firestore_service.dart';
@@ -80,8 +81,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               },
               child: Text(
                 "Reset",
-                style:
-                    TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
         ],
@@ -109,7 +112,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 selectedYear == 'ALL' || loanYear == selectedYear;
             bool matchesMonth =
                 selectedMonth == 'ALL' || loanMonth == selectedMonth;
-            bool matchesContact = selectedContactId == 'ALL' ||
+            bool matchesContact =
+                selectedContactId == 'ALL' ||
                 loan.contactId == selectedContactId;
 
             return matchesYear && matchesMonth && matchesContact;
@@ -134,8 +138,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Map<String, double> monthlyEarned = {};
           Map<String, double> monthlyPaid = {};
           for (var m in recentMonths) {
-            String key =
-                "${m.year}-${m.month.toString().padLeft(2, '0')}";
+            String key = "${m.year}-${m.month.toString().padLeft(2, '0')}";
             monthlyEarned[key] = 0.0;
             monthlyPaid[key] = 0.0;
           }
@@ -143,8 +146,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           for (var loan in filteredLoans) {
             double interest = computeInterestTillToday(loan);
             double totalAmount = loan.amount + interest;
-            double remaining =
-                (totalAmount - loan.paidAmount).clamp(0.0, double.infinity);
+            double remaining = (totalAmount - loan.paidAmount).clamp(
+              0.0,
+              double.infinity,
+            );
 
             String ymKey = loan.startDate.length >= 7
                 ? loan.startDate.substring(0, 7)
@@ -196,7 +201,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         decoration: InputDecoration(
                           labelText: "Month",
                           contentPadding: EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 10),
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -224,7 +231,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         decoration: InputDecoration(
                           labelText: "Year",
                           contentPadding: EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 10),
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -252,7 +261,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   stream: _firestoreService.getContactsStream(),
                   builder: (context, contactSnap) {
                     List<ContactModel> contacts = contactSnap.data ?? [];
-                    bool exists = selectedContactId == 'ALL' ||
+                    bool exists =
+                        selectedContactId == 'ALL' ||
                         contacts.any((c) => c.id == selectedContactId);
                     String safeValue = exists ? selectedContactId : 'ALL';
 
@@ -261,8 +271,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       decoration: InputDecoration(
                         labelText: "Filter by Borrower / Lender",
                         prefixIcon: Icon(Icons.person_outline, size: 20),
-                        contentPadding:
-                            EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -388,7 +400,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Card(
                   elevation: 1.5,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                   child: Padding(
                     padding: EdgeInsets.all(16),
                     child: Column(
@@ -397,12 +410,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         Text(
                           "Given vs. Taken Principal",
                           style: TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.bold),
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         Text(
                           "Portfolio lending vs. borrowing distribution",
-                          style:
-                              TextStyle(fontSize: 12, color: Colors.grey[600]),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey[600],
+                          ),
                         ),
                         SizedBox(height: 16),
                         totalPrincipal == 0
@@ -488,7 +505,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Card(
                   elevation: 1.5,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                   child: Padding(
                     padding: EdgeInsets.all(16),
                     child: Column(
@@ -500,7 +518,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             Text(
                               "Monthly Interest Flow",
                               style: TextStyle(
-                                  fontSize: 15, fontWeight: FontWeight.bold),
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                             Row(
                               children: [
@@ -513,8 +533,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                         Text(
                           "Last 6 months interest comparison",
-                          style:
-                              TextStyle(fontSize: 12, color: Colors.grey[600]),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey[600],
+                          ),
                         ),
                         SizedBox(height: 18),
                         SizedBox(
@@ -523,12 +545,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             BarChartData(
                               borderData: FlBorderData(show: false),
                               gridData: FlGridData(
-                                  show: true, drawVerticalLine: false),
+                                show: true,
+                                drawVerticalLine: false,
+                              ),
                               titlesData: FlTitlesData(
                                 topTitles: AxisTitles(
-                                    sideTitles: SideTitles(showTitles: false)),
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
                                 rightTitles: AxisTitles(
-                                    sideTitles: SideTitles(showTitles: false)),
+                                  sideTitles: SideTitles(showTitles: false),
+                                ),
                                 leftTitles: AxisTitles(
                                   sideTitles: SideTitles(
                                     showTitles: true,
@@ -560,7 +586,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                         'Sep',
                                         'Oct',
                                         'Nov',
-                                        'Dec'
+                                        'Dec',
                                       ];
                                       DateTime dt = recentMonths[idx];
                                       return Padding(
@@ -577,8 +603,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   ),
                                 ),
                               ),
-                              barGroups:
-                                  List.generate(recentMonths.length, (i) {
+                              barGroups: List.generate(recentMonths.length, (
+                                i,
+                              ) {
                                 DateTime dt = recentMonths[i];
                                 String key =
                                     "${dt.year}-${dt.month.toString().padLeft(2, '0')}";
@@ -635,10 +662,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label,
-                style: TextStyle(fontSize: 12, color: Colors.grey[700])),
-            Text(amount,
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+            Text(
+              label,
+              style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+            ),
+            Text(
+              amount,
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+            ),
           ],
         ),
       ],

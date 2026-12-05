@@ -1,19 +1,42 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../services/auth_service.dart';
+import '../../services/notification_service.dart';
 import '../auth/login_screen.dart';
 
-// SettingsScreen displays user profile details and the Logout button
-class SettingsScreen extends StatelessWidget {
+// SettingsScreen manages Due-Date Reminder preferences and user account logout
+class SettingsScreen extends StatefulWidget {
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
   final AuthService _authService = AuthService();
+  final NotificationService _notificationService = NotificationService();
 
-  // Logs the user out and clears navigation history so Back button cannot return
-  void handleLogout(BuildContext context) async {
-    await _authService.logoutUser();
+  // Default reminder lead time (1, 3, or 7 days before due date)
+  int reminderDaysBefore = 1;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text("Logged out successfully")),
+  void sendTestNotification() async {
+    await _notificationService.showInstantReminder(
+      title: "SmartInterestX Due Reminder",
+      body:
+          "Test alert: Reminders are configured for $reminderDaysBefore day(s) before due date.",
     );
 
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          "Reminder preference ($reminderDaysBefore day${reminderDaysBefore > 1 ? 's' : ''} before) tested!",
+        ),
+      ),
+    );
+  }
+
+  void handleLogout() async {
+    await _authService.logoutUser();
+    if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (context) => LoginScreen()),
@@ -23,7 +46,7 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    String userEmail = _authService.currentUser?.email ?? "No Email";
+    User? currentUser = FirebaseAuth.instance.currentUser;
 
     return Scaffold(
       appBar: AppBar(
@@ -31,32 +54,101 @@ class SettingsScreen extends StatelessWidget {
         backgroundColor: Colors.blue[700],
         foregroundColor: Colors.white,
       ),
-      body: Padding(
-        padding: EdgeInsets.all(20),
+      body: SingleChildScrollView(
+        padding: EdgeInsets.all(16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // 1. Account Profile Card
             Card(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
               child: ListTile(
                 leading: CircleAvatar(
                   backgroundColor: Colors.blue[700],
                   child: Icon(Icons.person, color: Colors.white),
                 ),
-                title: Text("Logged In Account"),
-                subtitle: Text(userEmail),
+                title: Text(
+                  currentUser?.displayName ?? "SmartInterestX User",
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(currentUser?.email ?? "Signed in"),
               ),
             ),
-            SizedBox(height: 30),
+
+            SizedBox(height: 18),
+
+            // 2. Due-Date Reminder Preferences Card
+            Text(
+              "Due-Date Reminder Preferences",
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 8),
+            Card(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Padding(
+                padding: EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "Notify me before a loan's due date:",
+                      style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                    ),
+                    SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      children: [1, 3, 7].map((days) {
+                        return ChoiceChip(
+                          label: Text("$days day${days > 1 ? 's' : ''} before"),
+                          selected: reminderDaysBefore == days,
+                          selectedColor: Colors.blue[100],
+                          onSelected: (_) {
+                            setState(() => reminderDaysBefore = days);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: sendTestNotification,
+                        icon: Icon(Icons.notifications_active_outlined),
+                        label: Text("Test Due Reminder Alert"),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            SizedBox(height: 24),
+
+            // 3. Logout Button
             SizedBox(
               width: double.infinity,
-              height: 48,
+              height: 50,
               child: ElevatedButton.icon(
-                onPressed: () => handleLogout(context),
+                onPressed: handleLogout,
                 icon: Icon(Icons.logout, color: Colors.white),
                 label: Text(
                   "Logout",
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
                 ),
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red[600],
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
               ),
             ),
           ],
