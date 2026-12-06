@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../services/auth_service.dart';
 import '../../services/notification_service.dart';
+import '../../services/export_service.dart';
 import '../auth/login_screen.dart';
 
-// SettingsScreen manages Due-Date Reminder preferences and user account logout
+// SettingsScreen manages Due-Date Reminder preferences, CSV Export, and Logout
 class SettingsScreen extends StatefulWidget {
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -13,9 +14,11 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final AuthService _authService = AuthService();
   final NotificationService _notificationService = NotificationService();
+  final ExportService _exportService = ExportService();
 
   // Default reminder lead time (1, 3, or 7 days before due date)
   int reminderDaysBefore = 1;
+  bool isExporting = false;
 
   void sendTestNotification() async {
     await _notificationService.showInstantReminder(
@@ -32,6 +35,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  void handleCsvExport() async {
+    setState(() => isExporting = true);
+    try {
+      String resultMsg = await _exportService.exportAndShareCsv();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(resultMsg)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Export error: $e")),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => isExporting = false);
+      }
+    }
   }
 
   void handleLogout() async {
@@ -126,9 +149,65 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
 
+            SizedBox(height: 18),
+
+            // 3. CSV Spreadsheet Export & Cloud Sync Card
+            Text(
+              "Data Export & Cloud Backup",
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 8),
+            Card(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Padding(
+                padding: EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "Export all Given & Taken loans with live interest calculations to a spreadsheet.",
+                      style: TextStyle(fontSize: 13, color: Colors.grey[700]),
+                    ),
+                    SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: ElevatedButton.icon(
+                        onPressed: isExporting ? null : handleCsvExport,
+                        icon: Icon(Icons.file_download_outlined,
+                            color: Colors.white),
+                        label: isExporting
+                            ? SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                    color: Colors.white, strokeWidth: 2),
+                              )
+                            : Text(
+                                "Export Transactions to CSV",
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green[700],
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
             SizedBox(height: 24),
 
-            // 3. Logout Button
+            // 4. Logout Button
             SizedBox(
               width: double.infinity,
               height: 50,
